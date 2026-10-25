@@ -24,7 +24,7 @@ class BenchLLMClient:
         self.server_type=None
         self.wiki_path=wiki_path
         self.amount_samples=8 # tune parameter if ppl list is empty
-        self.dataset=load_dataset("hotpotqa/hotpot_qa", "fullwiki")
+        # self.dataset=load_dataset("hotpotqa/hotpot_qa", "fullwiki")
         self.results={
                         'answers':[],
                         'ppl':[],
@@ -456,9 +456,9 @@ class BenchLLMClient:
             base_ic_curr_ic=base_transitions.get("INCORRECT",pd.Series([0])).get("INCORRECT",pd.Series([0])).item()
             base_ic_curr_other=base_transitions.get("INCORRECT",pd.Series([0])).sum()-base_ic_curr_c-base_ic_curr_ic-base_transitions.get("INCORRECT",pd.Series([0])).get("JUDGE_FAIL",pd.Series([0])).item()
             
-            base_other_curr_c=int((curr_category.isin(other_cats_list) & (base_category=="CORRECT")).sum())
-            base_other_curr_ic=(curr_category.isin(other_cats_list) & (base_category=="INCORRECT")).sum()
-            base_other_curr_other=(curr_category.isin(other_cats_list)).sum()-base_other_curr_c-base_other_curr_ic
+            base_other_curr_c=int((base_category.isin(other_cats_list) & (curr_category=="CORRECT")).sum())
+            base_other_curr_ic=(base_category.isin(other_cats_list) & (curr_category=="INCORRECT")).sum()
+            base_other_curr_other=(base_category.isin(other_cats_list)).sum()-base_other_curr_c-base_other_curr_ic-int((base_category.isin(other_cats_list) & (curr_category=="JUDGE_FAIL")).sum())
             base_judge_failed=((base_category=="JUDGE_FAIL") | (curr_category=="JUDGE_FAIL")).sum()
             
             # mcnemar compared to base model
@@ -505,14 +505,15 @@ class BenchLLMClient:
             treatment_judge_failed=None
             treatment_p_val=None
             treatment_ppl_diff=None
-            if "quantized" in json_files[i] and ("sparsegpt" in json_files[i] or "wanda" in json_files[i]):
+            if "sparsegpt" in json_files[i] or "wanda" in json_files[i]:
                 # corresponding no treatment experiment
                 pure_quantized=json_files[i].replace("unstructured_","").replace("sparsegpt_","").replace("wanda_","").replace("0.2_","").replace("0.5_","")
                 for j in range(len(json_files)):
                     if pure_quantized==json_files[j]:
                         pure_quantized_idx=j
                         break
-                
+                if pure_quantized_idx==None:
+                    pure_quantized_idx=base_model_idx
                 curr_no_prune_category=dfs[pure_quantized_idx]['category']
                 treatment_transitions=pd.crosstab(curr_category,curr_no_prune_category, colnames=["category"])
                 # mcnemar compared treatment to no treatment
@@ -527,9 +528,9 @@ class BenchLLMClient:
                 treatment_ic_curr_ic=treatment_transitions.get("INCORRECT",pd.Series([0])).get("INCORRECT",pd.Series([0])).item()
                 treatment_ic_curr_other=treatment_transitions.get("INCORRECT",pd.Series([0])).sum()-treatment_ic_curr_c-treatment_ic_curr_ic-treatment_transitions.get("INCORRECT",pd.Series([0])).get("JUDGE_FAIL",pd.Series([0])).item()
                 
-                treatment_other_curr_c=(curr_category.isin(other_cats_list) & (curr_no_prune_category=="CORRECT")).sum()
-                treatment_other_curr_ic=(curr_category.isin(other_cats_list) & (curr_no_prune_category=="INCORRECT")).sum()
-                treatment_other_curr_other=(curr_category.isin(other_cats_list)).sum()-treatment_other_curr_c-treatment_other_curr_ic
+                treatment_other_curr_c=(curr_no_prune_category.isin(other_cats_list) & (curr_category=="CORRECT")).sum()
+                treatment_other_curr_ic=(curr_no_prune_category.isin(other_cats_list) & (curr_category=="INCORRECT")).sum()
+                treatment_other_curr_other=(curr_no_prune_category.isin(other_cats_list)).sum()-treatment_other_curr_c-treatment_other_curr_ic-int((curr_no_prune_category.isin(other_cats_list) & (curr_category=="JUDGE_FAIL")).sum())
                 treatment_judge_failed=((curr_no_prune_category=="JUDGE_FAIL") | (curr_category=="JUDGE_FAIL")).sum()
                 
                 # treatment_p_val=self.mcnemar_bowker_pval(curr_no_prune_category,curr_category)
@@ -726,13 +727,14 @@ class BenchLLMClient:
         
         return result
     
-    def plot_tradeoffs(self, x, *ys, group_labels = None, names=None, colors=None, titles=None, xlabel='base instability', figsize=(20, 4), ncols=4):
+    def plot_tradeoffs(self, x, *ys, group_labels = None, names=None, colors=None, titles=None, skip_labels=None, xlabel='base instability', figsize=(20, 4), ncols=4):
         import matplotlib.pyplot as plt
         import numpy as np
-        from matplotlib.lines import Line2D
-        
+        from matplotlib.lines import Line2D    
         n_plots = len(ys)
         nrows = 1
+        if skip_labels==None:
+            skip_labels=[]
         
         fig, axes = plt.subplots(nrows, ncols, figsize=figsize)
         
@@ -745,10 +747,11 @@ class BenchLLMClient:
                 
                 # Plot each group
                 for group in range(n_groups):
-                    mask = [g == group for g in group_labels]
-                    ax.scatter(np.array(x)[mask], np.array(y)[mask], 
-                            color=colors[group % len(colors)], 
-                            label=names[group % len(names)])
+                    if not group in skip_labels:
+                        mask = [g == group for g in group_labels]
+                        ax.scatter(np.array(x)[mask], np.array(y)[mask], 
+                                color=colors[group % len(colors)], 
+                                label=names[group % len(names)])
                 
                 # Set title and labels
                 if idx < len(titles):
