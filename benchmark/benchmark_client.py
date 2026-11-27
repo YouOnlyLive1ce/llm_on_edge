@@ -1044,8 +1044,7 @@ class BenchLLMClient:
         return group_values
 
     def plot_tradeoffs_with_stats(self, x, *ys, group_labels=None, names=None, colors=None, 
-                                titles=None, xlabel='base instability', 
-                                figsize=(20, 4), ncols=4):
+                                xlabel, titles=None, figsize=(20, 4), ncols=4):
         """
         Plot tradeoffs and perform statistical tests between groups
         """
@@ -1099,7 +1098,7 @@ class BenchLLMClient:
             y_data=np.array(x),
             group_labels=group_labels,
             names=names,
-            y_name="flips"
+            y_name=xlabel
         )
         
         for idx, (y, y_name) in enumerate(zip(ys, titles)):
